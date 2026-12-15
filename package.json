@@ -1,0 +1,19 @@
+{
+  "name": "hirerly",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @hirerly/web dev",
+    "dev:api": "cd apps/api && uv run uvicorn app.main:app --reload --port 8000 --loop app.core.loop:selector_event_loop",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:migrate": "cd apps/api && uv run alembic upgrade head",
+    "lint": "pnpm --filter @hirerly/web lint && cd apps/api && uv run ruff check . && uv run ruff format --check .",
+    "format": "pnpm --filter @hirerly/web format && cd apps/api && uv run ruff format . && uv run ruff check --fix .",
+    "test": "cd apps/api && uv run pytest",
+    "build:web": "pnpm --filter @hirerly/web build"
+  }
+}

@@ -1,0 +1,25 @@
+# Local development database: Postgres 17 with the pgvector extension available.
+# Production uses Supabase Postgres; this only exists so you can develop offline.
+#   Start:  docker compose up -d db
+#   Stop:   docker compose down          (data is kept in the hirerly-pgdata volume)
+#   Wipe:   docker compose down -v
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hirerly}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hirerly_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-hirerly}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - hirerly-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  hirerly-pgdata:
