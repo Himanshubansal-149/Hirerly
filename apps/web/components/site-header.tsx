@@ -29,9 +29,14 @@ export function SiteHeader() {
   return (
     <header className="border-b">
       <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-5">
-        <Link href="/" className="font-semibold tracking-tight">
-          Hirerly
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link href="/" className="font-semibold tracking-tight">
+            Hirerly
+          </Link>
+          <Link href="/jobs" className="text-sm text-muted-foreground hover:text-foreground">
+            Jobs
+          </Link>
+        </div>
         {email ? (
           <div className="flex min-w-0 items-center gap-3">
             <Link

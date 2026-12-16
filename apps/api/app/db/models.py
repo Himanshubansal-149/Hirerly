@@ -143,6 +143,7 @@ class CompanyMember(TimestampedUUIDMixin, Base):
         _check_in("member_role", MEMBER_ROLES, "company_members_role_check"),
         # One company per user for now.
         UniqueConstraint("user_id", name="company_members_user_key"),
+        Index("company_members_company_idx", "company_id"),
     )
 
     company_id: Mapped[uuid.UUID] = mapped_column(
@@ -161,6 +162,7 @@ class Consent(TimestampedUUIDMixin, Base):
     __table_args__ = (
         _check_in("type", CONSENT_TYPES, "consents_type_check"),
         UniqueConstraint("user_id", "type", "version", name="consents_user_type_version_key"),
+        Index("consents_user_idx", "user_id"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -188,3 +190,106 @@ class AuditLog(TimestampedUUIDMixin, Base):
     meta: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
+
+
+# ---- Phase 2: jobs and applications ---------------------------------------------------------
+
+JOB_TYPES = ("internship", "full_time", "part_time")
+WORK_MODES = ("onsite", "remote", "hybrid")
+JOB_STATUSES = ("draft", "active", "paused", "closed", "removed")
+EXPERIENCE_LEVELS = ("fresher", "0-1", "1-3", "3+")
+PAY_PERIODS = ("month", "year")
+APPLICATION_STATUSES = (
+    "applied",
+    "interview_pending",
+    "interview_completed",
+    "shortlisted",
+    "rejected",
+    "contacted",
+    "withdrawn",
+)
+
+
+class Job(TimestampedUUIDMixin, Base):
+    """A job or internship posting. The job embedding is added in Phase 3."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        _check_in("job_type", JOB_TYPES, "jobs_job_type_check"),
+        _check_in("work_mode", WORK_MODES, "jobs_work_mode_check"),
+        _check_in("status", JOB_STATUSES, "jobs_status_check"),
+        _check_in("experience_level", EXPERIENCE_LEVELS, "jobs_experience_level_check"),
+        _check_in("pay_period", PAY_PERIODS, "jobs_pay_period_check"),
+        CheckConstraint(
+            "stipend_min IS NULL OR stipend_max IS NULL OR stipend_min <= stipend_max",
+            name="jobs_stipend_range_check",
+        ),
+        CheckConstraint("match_threshold BETWEEN 0 AND 100", name="jobs_match_threshold_check"),
+        CheckConstraint(
+            "interview_question_count BETWEEN 3 AND 10", name="jobs_question_count_check"
+        ),
+        Index("jobs_status_published_idx", "status", "published_at"),
+        Index("jobs_company_idx", "company_id"),
+        Index("jobs_required_skills_gin", "required_skills", postgresql_using="gin"),
+    )
+
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    required_skills: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'")
+    )
+    experience_level: Mapped[str] = mapped_column(String(20), nullable=False)
+    job_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    work_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    location: Mapped[str | None] = mapped_column(String(150))
+    stipend_min: Mapped[int | None] = mapped_column(Integer)
+    stipend_max: Mapped[int | None] = mapped_column(Integer)
+    pay_period: Mapped[str] = mapped_column(String(10), nullable=False, server_default="month")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    screening_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    match_threshold: Mapped[int] = mapped_column(Integer, nullable=False, server_default="60")
+    interview_question_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="6"
+    )
+    interview_focus: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    removed_reason: Mapped[str | None] = mapped_column(Text)
+
+    company: Mapped[Company] = relationship()
+
+
+class Application(TimestampedUUIDMixin, Base):
+    __tablename__ = "applications"
+    __table_args__ = (
+        _check_in("status", APPLICATION_STATUSES, "applications_status_check"),
+        UniqueConstraint("job_id", "student_id", name="applications_job_student_key"),
+        CheckConstraint(
+            "match_score IS NULL OR match_score BETWEEN 0 AND 100",
+            name="applications_match_score_check",
+        ),
+        Index("applications_job_match_idx", "job_id", "match_score"),
+        Index("applications_student_idx", "student_id"),
+    )
+
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    # The student's user id (users.id); their profile is joined via student_profiles.user_id.
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # Computed in Phase 3 (matching). NULL until then.
+    match_score: Mapped[int | None] = mapped_column(Integer)
+    match_breakdown: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    status: Mapped[str] = mapped_column(String(30), nullable=False, server_default="applied")
+    status_changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    job: Mapped[Job] = relationship()

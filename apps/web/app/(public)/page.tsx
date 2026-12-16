@@ -20,6 +20,9 @@ export default function Home() {
         <Link href="/signup" className={buttonVariants({ size: "lg", variant: "outline" })}>
           I&apos;m hiring
         </Link>
+        <Link href="/jobs" className={buttonVariants({ size: "lg", variant: "ghost" })}>
+          Browse jobs
+        </Link>
       </div>
     </main>
   );

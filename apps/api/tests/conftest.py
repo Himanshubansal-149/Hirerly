@@ -39,7 +39,16 @@ from app.providers.storage import StorageError, get_storage
 API_DIR = Path(__file__).resolve().parents[1]
 ISSUER = "https://testproject.supabase.co/auth/v1"
 ADMIN_EMAIL = "admin@hirerly.test"
-TABLES = ["audit_log", "consents", "company_members", "companies", "student_profiles", "users"]
+TABLES = [
+    "applications",
+    "jobs",
+    "audit_log",
+    "consents",
+    "company_members",
+    "companies",
+    "student_profiles",
+    "users",
+]
 
 
 def pytest_asyncio_loop_factories(config, item):
@@ -242,3 +251,60 @@ async def approve(client, company_id: str) -> None:
         f"/api/v1/admin/companies/{company_id}/approve", headers=auth(ADMIN_EMAIL)
     )
     assert r.status_code == 200, r.text
+
+
+# ---- Phase 2 helpers ------------------------------------------------------------------------
+
+PDF = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << >>\n%%EOF\n"
+
+JOB = {
+    "title": "Machine Learning Intern",
+    "description": "Work with our team on ranking models. You will write Python and SQL daily.",
+    "required_skills": ["Python", "SQL", "PyTorch"],
+    "experience_level": "fresher",
+    "job_type": "internship",
+    "work_mode": "hybrid",
+    "location": "Bengaluru",
+    "stipend_min": 20000,
+    "stipend_max": 30000,
+}
+
+
+async def make_applicant(client, email: str, **profile) -> dict:
+    """A student with a profile and a resume, ready to apply."""
+    p = await make_student(client, email, **profile)
+    files = {"file": ("cv.pdf", PDF, "application/pdf")}
+    r = await client.post("/api/v1/students/me/resume", files=files, headers=auth(email))
+    assert r.status_code == 200, r.text
+    return p
+
+
+async def make_approved_company(client, email: str, name: str = "Acme Labs") -> dict:
+    company = await make_company(client, email, name=name)
+    await approve(client, company["id"])
+    return company
+
+
+async def create_job(client, email: str, **overrides) -> dict:
+    r = await client.post("/api/v1/jobs", json={**JOB, **overrides}, headers=auth(email))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+async def publish(client, email: str, job_id: str) -> dict:
+    r = await client.post(f"/api/v1/jobs/{job_id}/publish", headers=auth(email))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def make_live_job(client, email: str, **overrides) -> dict:
+    """An approved company (created if needed) with one published job."""
+    me = (await client.get("/api/v1/me", headers=auth(email))).json()
+    if not me.get("company"):
+        await make_approved_company(client, email, name=f"Company of {email}")
+    job = await create_job(client, email, **overrides)
+    return await publish(client, email, job["id"])
+
+
+async def apply(client, email: str, job_id: str):
+    return await client.post(f"/api/v1/jobs/{job_id}/apply", headers=auth(email))

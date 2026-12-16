@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -7,7 +8,7 @@ import { Field } from "@/components/field";
 import { ErrorBox, Loading, PageContainer } from "@/components/page-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -186,6 +187,19 @@ export default function StudentPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
           <p className="text-muted-foreground">Companies see this when you apply.</p>
+          {profile && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href="/jobs" className={buttonVariants({ size: "sm" })}>
+                Browse jobs
+              </Link>
+              <Link
+                href="/student/applications"
+                className={buttonVariants({ size: "sm", variant: "outline" })}
+              >
+                My applications
+              </Link>
+            </div>
+          )}
         </div>
         {profile && (
           <div className="flex items-center gap-2">

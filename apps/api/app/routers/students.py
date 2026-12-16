@@ -1,13 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, UploadFile
 
 from app.core.deps import CurrentUser, SessionDep, SettingsDep, require_student
 from app.core.errors import AppError
 from app.core.rate_limit import enforce
 from app.db.models import User
 from app.providers.storage import StorageClient, StorageError, get_storage
+from app.schemas.applications import StudentApplicationOut
+from app.schemas.common import Page
 from app.schemas.students import SignedUrlOut, StudentProfileIn, StudentProfileOut
+from app.services import applications as app_svc
 from app.services import students as svc
 
 router = APIRouter(prefix="/students", tags=["students"])
@@ -65,3 +68,14 @@ async def my_resume_url(
     except StorageError as exc:
         raise AppError(502, "storage_unavailable", "Could not open the resume right now.") from exc
     return SignedUrlOut(url=url, expires_in=RESUME_URL_TTL_SECONDS)
+
+
+@router.get("/me/applications", response_model=Page[StudentApplicationOut])
+async def my_applications(
+    user: StudentUser,
+    session: SessionDep,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> Page[StudentApplicationOut]:
+    items, total = await app_svc.list_student_applications(session, user.id, limit, offset)
+    return Page(items=items, total=total, limit=limit, offset=offset)

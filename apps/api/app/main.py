@@ -5,7 +5,7 @@ from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
 from app.core.rate_limit import RateLimiter
-from app.routers import admin, companies, health, me, students
+from app.routers import admin, applications, companies, health, jobs, me, students
 
 
 def create_app() -> FastAPI:
@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
 
     api_v1 = APIRouter(prefix="/api/v1")
-    for module in (me, students, companies, admin):
+    for module in (me, students, companies, jobs, applications, admin):
         api_v1.include_router(module.router)
     app.include_router(api_v1)
 

@@ -4,7 +4,7 @@ A hiring marketplace for India that connects college students with companies hir
 
 The full spec is in [ARCHITECTURE.md](ARCHITECTURE.md). Approved changes to it are listed in its Section 15.
 
-**Status:** Phase 1 (auth and profiles) is complete.
+**Status:** Phase 2 (jobs and applications) is complete.
 
 ## What works so far
 
@@ -13,6 +13,10 @@ The full spec is in [ARCHITECTURE.md](ARCHITECTURE.md). Approved changes to it a
 - **Students:** create and edit a profile (education, skills, projects, links, preferences), see a completeness score, upload a PDF resume (max 5 MB) to a private bucket and view it via a 5-minute link. Signing up with an academic email (.ac.in, .edu.in, .edu) gives a "Verified student" badge.
 - **Companies:** register a company. It stays **pending** and cannot use company features until an admin approves it. A rejected company sees the reason and can edit and resubmit.
 - **Admin:** the account whose confirmed email equals `ADMIN_EMAIL` becomes admin and can approve or reject companies at `/admin`. Every admin action is written to `audit_log`.
+- **Jobs (approved companies):** create a job as a draft, publish it (free while `BILLING_ENABLED=false`), pause/resume, close, edit. Jobs close automatically 30 days after publishing unless a date is set. Admins can take a job down with a reason (`POST /api/v1/admin/jobs/{id}/remove`).
+- **Public job board:** `/jobs` with search and filters (role/skill/company text, city, type, work mode, experience, skills) and pagination; `/jobs/{id}` detail pages are server-rendered with page titles and Google JobPosting structured data.
+- **Applying:** students with a profile and resume apply in one click (once per job) and track status at `/student/applications`; they can withdraw.
+- **Applicants (companies):** `/company/jobs/{id}/applicants` lists applicants (best match first once Phase 3 adds scores), with skills, projects, links and a 5-minute resume link. Shortlist, reject, mark contacted. **Email and phone appear only after shortlisting.**
 
 ## Project layout
 
@@ -84,6 +88,7 @@ pnpm --filter @hirerly/web typecheck       # TypeScript
 pnpm build:web                             # Production build of the website
 ```
 
+- `tests/test_jobs.py` and `tests/test_applications.py` cover job ownership (other companies get 404), visibility rules, search filters, the application state machine and contact-detail hiding.
 - API tests use a separate `hirerly_test` database that they create and migrate themselves. For safety they only run against a Postgres on `localhost`, never Supabase. Database tests are skipped if Docker isn't running.
 - Supabase Auth and Storage are replaced by fakes in tests, and tokens are signed with a throwaway key.
 - CI (GitHub Actions, `.github/workflows/ci.yml`) runs all of these on every push to `main` and on pull requests.

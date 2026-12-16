@@ -6,7 +6,9 @@ from fastapi import APIRouter, Query
 from app.core.deps import AdminUser, SessionDep
 from app.schemas.common import Page
 from app.schemas.companies import AdminCompanyOut, CompanyOut, RejectIn
+from app.schemas.jobs import JobOwnerOut, RemoveJobIn
 from app.services import companies as svc
+from app.services import jobs as job_svc
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -33,3 +35,9 @@ async def reject_company(
     company_id: uuid.UUID, body: RejectIn, admin: AdminUser, session: SessionDep
 ):
     return await svc.reject_company(session, admin, company_id, body.reason)
+
+
+@router.post("/jobs/{job_id}/remove", response_model=JobOwnerOut)
+async def remove_job(job_id: uuid.UUID, body: RemoveJobIn, admin: AdminUser, session: SessionDep):
+    """Take down a job (any status). The company sees the reason; applicants keep their status."""
+    return await job_svc.remove_job(session, admin, job_id, body.reason)

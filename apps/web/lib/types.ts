@@ -73,3 +73,96 @@ export interface Page<T> {
   limit: number;
   offset: number;
 }
+
+export type JobType = "internship" | "full_time" | "part_time";
+export type WorkMode = "onsite" | "remote" | "hybrid";
+export type ExperienceLevel = "fresher" | "0-1" | "1-3" | "3+";
+export type JobStatus = "draft" | "active" | "paused" | "closed" | "removed";
+
+export interface JobPublic {
+  id: string;
+  title: string;
+  description: string;
+  required_skills: string[];
+  experience_level: ExperienceLevel;
+  job_type: JobType;
+  work_mode: WorkMode;
+  location: string | null;
+  stipend_min: number | null;
+  stipend_max: number | null;
+  pay_period: "month" | "year";
+  published_at: string | null;
+  expires_at: string | null;
+  company: {
+    id: string;
+    name: string;
+    website: string | null;
+    industry: string | null;
+    size: string | null;
+  };
+}
+
+export interface JobOwner {
+  id: string;
+  title: string;
+  description: string;
+  required_skills: string[];
+  experience_level: ExperienceLevel;
+  job_type: JobType;
+  work_mode: WorkMode;
+  location: string | null;
+  stipend_min: number | null;
+  stipend_max: number | null;
+  pay_period: "month" | "year";
+  status: JobStatus;
+  screening_enabled: boolean;
+  match_threshold: number;
+  interview_question_count: number;
+  interview_focus: string | null;
+  expires_at: string | null;
+  published_at: string | null;
+  removed_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  applicant_count?: number;
+}
+
+export interface StudentApplication {
+  id: string;
+  status: string;
+  applied_at: string;
+  status_changed_at: string;
+  job_id: string;
+  job_title: string;
+  job_status: JobStatus;
+  company_name: string;
+  job_type: JobType;
+  work_mode: WorkMode;
+  location: string | null;
+}
+
+export interface Applicant {
+  id: string;
+  status: string;
+  match_score: number | null;
+  match_breakdown: Record<string, unknown>;
+  applied_at: string;
+  status_changed_at: string;
+  contact_visible: boolean;
+  student: {
+    full_name: string;
+    college_name: string | null;
+    college_verified: boolean;
+    degree: string | null;
+    branch: string | null;
+    graduation_year: number | null;
+    cgpa: string | null;
+    skills: string[];
+    projects: Project[];
+    links: { github?: string | null; linkedin?: string | null; portfolio?: string | null };
+    preferred_locations: string[];
+    has_resume: boolean;
+    email: string | null;
+    phone: string | null;
+  };
+}

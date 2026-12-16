@@ -54,8 +54,17 @@ Web-only checks: `pnpm --filter @hirerly/web typecheck`.
 - Consent document versions: `CURRENT_CONSENT_VERSIONS` in `app/services/users.py`, mirrored on the legal pages in `apps/web/app/(public)/`.
 - Web: pages under `/onboarding`, `/student`, `/company`, `/admin` are protected by `apps/web/proxy.ts`; data is fetched client-side with `api()` from `lib/api.ts`.
 
+## Jobs and applications (Phase 2)
+
+- Job lifecycle and public visibility rules: `app/services/jobs.py` (`public_filters`). Application state machine: `COMPANY_TRANSITIONS` in `app/services/applications.py` (mirrored for buttons in the applicants page).
+- Company-owned lookups return 404 for other companies' ids. Use `get_owned_job` / `get_company_application`.
+- Phase 3 hooks are marked with `# Phase 3:` comments (match score + interview invite in `apply_to_job`). Phase 5 hook: `# Phase 5:` in `publish_job` (credit deduction behind `BILLING_ENABLED`).
+- Public pages `/jobs` and `/jobs/[id]` are server components; uncached data sits inside `<Suspense>` (Cache Components). Dashboard pages are client components; dynamic dashboard routes read params with `useParams()` inside a Suspense boundary.
+- The uvicorn auto-reload can miss new files on OneDrive: restart `pnpm dev:api` after adding modules.
+
 ## Status
 
 - Phase 0 (setup): done.
 - Phase 1 (auth and profiles): done.
-- Next: Phase 2 (jobs and applications).
+- Phase 2 (jobs and applications): done.
+- Next: Phase 3 (AI: resume parsing, embeddings, matching, interviews). Needs ANTHROPIC_API_KEY and an embeddings decision.

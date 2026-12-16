@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { CompanyJobs } from "@/components/company/company-jobs";
 import { Field } from "@/components/field";
 import { ErrorBox, Loading, PageContainer } from "@/components/page-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -54,7 +55,7 @@ const STATUS_TEXT: Record<Company["status"], { title: string; text: string }> = 
   },
   approved: {
     title: "Your company is approved",
-    text: "Job posting opens in the next release of Hirerly.",
+    text: "You can post jobs and review applicants.",
   },
   rejected: {
     title: "Your registration was not approved",
@@ -323,6 +324,7 @@ export default function CompanyPage() {
           </div>
         </form>
       )}
+      {company?.status === "approved" && !editing && <CompanyJobs />}
     </PageContainer>
   );
 }

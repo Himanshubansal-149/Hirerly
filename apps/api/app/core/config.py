@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # The account with this email (once verified) becomes an admin.
     admin_email: str = ""
 
+    # Billing (Phase 5). While false, publishing a job does not consume credits.
+    billing_enabled: bool = False
+    # Jobs expire this many days after publishing unless the company sets a date.
+    job_default_duration_days: int = 30
+
     # Resumes: private Supabase Storage bucket, PDF only.
     resume_bucket: str = "resumes"
     max_resume_bytes: int = 5 * 1024 * 1024
