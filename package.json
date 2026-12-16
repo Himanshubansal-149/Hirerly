@@ -11,6 +11,7 @@
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:migrate": "cd apps/api && uv run alembic upgrade head",
+    "db:migrate:supabase": "cd apps/api && uv run python scripts/migrate_supabase.py",
     "lint": "pnpm --filter @hirerly/web lint && cd apps/api && uv run ruff check . && uv run ruff format --check .",
     "format": "pnpm --filter @hirerly/web format && cd apps/api && uv run ruff format . && uv run ruff check --fix .",
     "test": "cd apps/api && uv run pytest",

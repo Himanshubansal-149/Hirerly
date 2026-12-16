@@ -14,10 +14,10 @@ export default function Home() {
         Students apply for free. Companies get screened applicants with structured scorecards.
       </p>
       <div className="flex flex-col gap-3 sm:flex-row">
-        <Link href="/student" className={buttonVariants({ size: "lg" })}>
+        <Link href="/signup" className={buttonVariants({ size: "lg" })}>
           I&apos;m a student
         </Link>
-        <Link href="/company" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <Link href="/signup" className={buttonVariants({ size: "lg", variant: "outline" })}>
           I&apos;m hiring
         </Link>
       </div>

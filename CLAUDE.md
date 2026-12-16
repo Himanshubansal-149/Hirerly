@@ -26,6 +26,7 @@
 |---|---|
 | Start local DB | `pnpm db:up` |
 | Run migrations | `pnpm db:migrate` |
+| Migrate Supabase (prod) | `pnpm db:migrate:supabase` |
 | API dev server | `pnpm dev:api` (http://localhost:8000, docs at /docs) |
 | Web dev server | `pnpm dev:web` (http://localhost:3000) |
 | Lint everything | `pnpm lint` |
@@ -43,7 +44,18 @@ Web-only checks: `pnpm --filter @hirerly/web typecheck`.
 - Python: ruff for lint and format (line length 100). Web: ESLint + Prettier.
 - Git: this repo commits as the owner's personal identity and pushes as `Himanshubansal-149` (both set in the repo's local git config). Do not change them.
 
+## Auth and authorization (Phase 1)
+
+- The API verifies Supabase JWTs with the project's JWKS (ES256); there is no JWT secret. See `app/core/security.py`.
+- Protect routes with the dependencies in `app/core/deps.py`: `CurrentUser`, `require_student`, `require_admin`, `require_company_member`, `require_approved_company` (use this on every company feature).
+- Raise `AppError(status, code, message)` for errors; responses are `{"error": {"code", "message", "details"}}`.
+- Supabase tables: RLS on, no policies, no browser-role privileges. All data access goes through the API. Every new table must `ENABLE ROW LEVEL SECURITY` and get a `set_updated_at` trigger (tests enforce both).
+- External services live behind interfaces in `app/providers/` (auth, storage); tests replace them with fakes in `tests/conftest.py`.
+- Consent document versions: `CURRENT_CONSENT_VERSIONS` in `app/services/users.py`, mirrored on the legal pages in `apps/web/app/(public)/`.
+- Web: pages under `/onboarding`, `/student`, `/company`, `/admin` are protected by `apps/web/proxy.ts`; data is fetched client-side with `api()` from `lib/api.ts`.
+
 ## Status
 
 - Phase 0 (setup): done.
-- Next: Phase 1 (auth and profiles). Needs Supabase keys first.
+- Phase 1 (auth and profiles): done.
+- Next: Phase 2 (jobs and applications).

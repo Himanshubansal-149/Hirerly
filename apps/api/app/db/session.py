@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
@@ -22,9 +23,11 @@ def get_engine() -> AsyncEngine:
     settings = get_settings()
     if not settings.database_url:
         raise RuntimeError("DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
+    # Tests run each case in a fresh event loop, so pooled connections cannot be reused there.
+    pool_kwargs = {"poolclass": NullPool} if settings.app_env == "test" else {"pool_pre_ping": True}
     return create_async_engine(
         settings.database_url,
-        pool_pre_ping=True,
+        **pool_kwargs,
         # Supabase's transaction pooler does not support prepared statements.
         connect_args={"prepare_threshold": None},
     )

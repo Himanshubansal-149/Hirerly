@@ -28,6 +28,36 @@ class Settings(BaseSettings):
     # Comma-separated list of allowed browser origins.
     cors_origins: str = "http://localhost:3000"
 
+    # Supabase project. Logins are verified with the project's public signing keys (JWKS),
+    # so no JWT secret is needed.
+    supabase_url: str = ""
+    # Publishable key (sb_publishable_...) or legacy anon key. Safe for browsers.
+    supabase_anon_key: str = ""
+    # Secret key (sb_secret_...) or legacy service_role key. Server only.
+    supabase_service_role_key: str = ""
+
+    # The account with this email (once verified) becomes an admin.
+    admin_email: str = ""
+
+    # Resumes: private Supabase Storage bucket, PDF only.
+    resume_bucket: str = "resumes"
+    max_resume_bytes: int = 5 * 1024 * 1024
+
+    @field_validator("supabase_url")
+    @classmethod
+    def _strip_supabase_url(cls, v: str) -> str:
+        # The dashboard also shows the Data API URL (.../rest/v1/); we need the bare project URL.
+        v = v.strip().rstrip("/")
+        return v.removesuffix("/rest/v1")
+
+    @property
+    def supabase_issuer(self) -> str:
+        return f"{self.supabase_url}/auth/v1"
+
+    @property
+    def supabase_jwks_url(self) -> str:
+        return f"{self.supabase_url}/auth/v1/.well-known/jwks.json"
+
     @field_validator("database_url")
     @classmethod
     def _normalise_driver(cls, v: str) -> str:

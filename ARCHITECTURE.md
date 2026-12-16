@@ -58,7 +58,7 @@ Target market: India, tech and AI roles and internships first. Currency INR.
 | Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui | SEO for job pages, fast UI building |
 | Backend API | FastAPI (Python 3.11+), Pydantic v2, SQLAlchemy 2 + Alembic | Owner is an AI engineer, so Python fits the AI parts |
 | Database | Supabase Postgres (with pgvector extension) | Free tier, SQL, vectors for matching |
-| Auth | Supabase Auth (email/password + Google) | No custom auth to maintain; JWTs verified in FastAPI |
+| Auth | Supabase Auth (email/password + Google) | No custom auth to maintain; JWTs verified in FastAPI using the project's public signing keys (JWKS), no shared secret |
 | File storage | Supabase Storage (private bucket for resumes) | Free tier; signed URLs |
 | LLM | Anthropic API via a provider-agnostic wrapper (small model for interviews, stronger model for final scoring) | Cost control; swappable |
 | Embeddings | One embeddings provider behind an interface (see Section 9) | Resume/job matching |
@@ -247,7 +247,7 @@ Claude Code: ask me for these at the phase indicated, not all at once. Tell me e
 
 | Phase | Service | Variables | What I do |
 |---|---|---|---|
-| 1 | Supabase | SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_JWT_SECRET, DATABASE_URL | Create a free project at supabase.com. Enable the vector extension. Create a private storage bucket named resumes. |
+| 1 | Supabase | SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_DATABASE_URL (SUPABASE_JWT_SECRET dropped: see Section 15) | Create a free project at supabase.com. Enable the vector extension. Create a private storage bucket named resumes. |
 | 1 | Google login (optional) | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Create OAuth credentials in Google Cloud Console and add to Supabase Auth |
 | 3 | LLM provider | ANTHROPIC_API_KEY, LLM_INTERVIEW_MODEL, LLM_SCORING_MODEL | Create an API key at console.anthropic.com, add a small prepaid balance, and set a monthly spend limit |
 | 3 | Embeddings provider | EMBEDDINGS_API_KEY, EMBEDDINGS_MODEL | Claude Code should recommend one provider with a free or cheap tier and tell me what to sign up for. Alternatively use a local open-source model for dev. |
@@ -303,3 +303,16 @@ Also ask me to decide or confirm: platform name, logo/colors, support email, com
 ## 14. First Message to Send Claude Code
 
 Read ARCHITECTURE.md fully. Start with Phase 0 only. Before writing code, give me a short plan for Phase 0 and list anything you need from me. Do not start Phase 1 until I confirm.
+
+## 15. Decisions made during the build
+
+Changes to this spec that the owner approved, with the reason.
+
+| Date | Change | Reason |
+|---|---|---|
+| 2026-12-16 | FastAPI verifies Supabase JWTs with the project's public signing keys (JWKS, ES256) instead of `SUPABASE_JWT_SECRET`. | New Supabase projects sign sessions with asymmetric keys, which the legacy shared secret cannot verify. No secret to manage. |
+| 2026-12-16 | Google login deferred; email and password only for now. | Not needed to launch; can be enabled later in Supabase without code changes to the API. |
+| 2026-12-16 | `users.role` is NULL until onboarding. Saving a student profile makes the user a student; registering a company makes them a company user. Roles never change afterwards. | One signup flow for everyone; the role is claimed by an explicit action. |
+| 2026-12-16 | "Verified student" badge = the confirmed sign-in email is an academic address (.ac.in, .edu.in, .edu, ...). A separately typed college email is stored unverified until Phase 4 can email it a link. | Honest verification without extra cost. |
+| 2026-12-16 | `student_profiles.resume_text` and `resume_embedding` are added in Phase 3 (with the embeddings provider, which fixes the vector size). | Avoids guessing the embedding dimension now. |
+| 2026-12-16 | Supabase tables have RLS enabled with no policies, and browser roles (anon, authenticated) have no table privileges. The browser only talks to Supabase for auth; all data goes through FastAPI. | Single place for authorization; nothing exposed by accident. |
