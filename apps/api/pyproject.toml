@@ -15,6 +15,9 @@ dependencies = [
     "httpx>=0.28",
     "python-multipart>=0.0.20",
     "python-dotenv>=1.0",
+    "pypdf>=5.0",
+    "fastembed>=0.5",
+    "pgvector>=0.3",
 ]
 
 [dependency-groups]

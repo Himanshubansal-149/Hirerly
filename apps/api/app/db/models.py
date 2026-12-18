@@ -9,6 +9,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
@@ -27,6 +28,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampedUUIDMixin
+from app.providers.embeddings import EMBEDDING_DIM
 
 USER_ROLES = ("student", "company", "admin")
 USER_STATUSES = ("active", "suspended")
@@ -107,6 +109,12 @@ class StudentProfile(TimestampedUUIDMixin, Base):
         ARRAY(Text), nullable=False, server_default=text("'{}'")
     )
     profile_completeness: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    # Phase 3: text extracted from the resume PDF, the AI-parsed structure, and its embedding.
+    resume_text: Mapped[str | None] = mapped_column(Text)
+    resume_parsed: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # pending | done | failed | no_text (scanned PDF without a text layer)
+    resume_parse_status: Mapped[str | None] = mapped_column(String(20))
+    resume_embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
 
     user: Mapped[User] = relationship(back_populates="student_profile")
 
@@ -258,6 +266,7 @@ class Job(TimestampedUUIDMixin, Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     removed_reason: Mapped[str | None] = mapped_column(Text)
+    job_embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
 
     company: Mapped[Company] = relationship()
 
@@ -293,3 +302,138 @@ class Application(TimestampedUUIDMixin, Base):
     )
 
     job: Mapped[Job] = relationship()
+
+
+# ---- Phase 3: AI interviews -----------------------------------------------------------------
+
+INTERVIEW_STATUSES = ("invited", "in_progress", "completed", "expired", "flagged")
+MESSAGE_ROLES = ("interviewer", "candidate")
+RECOMMENDATIONS = ("strong_yes", "yes", "maybe", "no")
+SCORING_STATUSES = ("pending", "done", "needs_review")
+JOB_RUN_STATUSES = ("queued", "running", "done", "failed")
+
+
+class Interview(TimestampedUUIDMixin, Base):
+    """One AI screening interview per application (one attempt)."""
+
+    __tablename__ = "interviews"
+    __table_args__ = (
+        _check_in("status", INTERVIEW_STATUSES, "interviews_status_check"),
+        _check_in("scoring_status", SCORING_STATUSES, "interviews_scoring_status_check"),
+        UniqueConstraint("application_id", name="interviews_application_key"),
+        Index("interviews_status_idx", "status", "invite_expires_at"),
+        Index("interviews_started_idx", "started_at"),
+    )
+
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("applications.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="invited")
+    # The invitation must be started before this time.
+    invite_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Time limit: answers after this moment end the interview.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    question_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    current_index: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    model_used: Mapped[str | None] = mapped_column(String(100))
+    total_input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    total_output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    cost_estimate_inr: Mapped[Decimal] = mapped_column(
+        Numeric(12, 4), nullable=False, server_default="0"
+    )
+    consent_version: Mapped[str | None] = mapped_column(String(30))
+    consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Counters from the browser: tab switches, focus loss, paste events.
+    integrity_events: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    # finished | time_limit
+    end_reason: Mapped[str | None] = mapped_column(String(20))
+    scoring_status: Mapped[str | None] = mapped_column(String(20))
+
+    application: Mapped["Application"] = relationship()
+
+
+class InterviewMessage(TimestampedUUIDMixin, Base):
+    __tablename__ = "interview_messages"
+    __table_args__ = (
+        _check_in("role", MESSAGE_ROLES, "interview_messages_role_check"),
+        UniqueConstraint("interview_id", "sequence", name="interview_messages_sequence_key"),
+    )
+
+    interview_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("interviews.id", ondelete="CASCADE"), nullable=False
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    # interviewer: question_index, is_followup. candidate: time_taken_ms, paste_count, ...
+    meta: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+
+
+class Scorecard(TimestampedUUIDMixin, Base):
+    __tablename__ = "scorecards"
+    __table_args__ = (
+        _check_in("recommendation", RECOMMENDATIONS, "scorecards_recommendation_check"),
+        CheckConstraint("overall_score BETWEEN 0 AND 100", name="scorecards_overall_check"),
+        UniqueConstraint("interview_id", name="scorecards_interview_key"),
+    )
+
+    interview_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("interviews.id", ondelete="CASCADE"), nullable=False
+    )
+    overall_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    dimension_scores: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    strengths: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    concerns: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    recommendation: Mapped[str] = mapped_column(String(20), nullable=False)
+    integrity_flags: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    rubric_version: Mapped[str] = mapped_column(String(30), nullable=False)
+    model_used: Mapped[str | None] = mapped_column(String(100))
+    reviewed_by_human: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+
+
+class BackgroundJob(TimestampedUUIDMixin, Base):
+    """Postgres-backed job queue (no Redis). See app/workers/runner.py."""
+
+    __tablename__ = "background_jobs"
+    __table_args__ = (
+        _check_in("status", JOB_RUN_STATUSES, "background_jobs_status_check"),
+        Index("background_jobs_ready_idx", "status", "run_at"),
+    )
+
+    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="8")
+    run_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class AIUsage(TimestampedUUIDMixin, Base):
+    """One row per LLM call: tokens and estimated cost. Drives the daily spend cap."""
+
+    __tablename__ = "ai_usage"
+    __table_args__ = (Index("ai_usage_created_idx", "created_at"),)
+
+    purpose: Mapped[str] = mapped_column(String(30), nullable=False)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    cost_inr: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    entity_type: Mapped[str | None] = mapped_column(String(50))
+    entity_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))

@@ -42,6 +42,7 @@ Web-only checks: `pnpm --filter @hirerly/web typecheck`.
 - Every table: UUID primary key, `created_at`, `updated_at` (use `TimestampedUUIDMixin` in `app/db/base.py`).
 - New migration: `cd apps/api && uv run alembic revision -m "..."`. Migrations must be reversible.
 - Python: ruff for lint and format (line length 100). Web: ESLint + Prettier.
+- Windows: the system Python defaults to cp1252. Run ad-hoc Python edit scripts with `PYTHONUTF8=1` (or use `uv run python`) so non-ASCII text such as ₹ or … is not corrupted.
 - Git: this repo commits as the owner's personal identity and pushes as `Himanshubansal-149` (both set in the repo's local git config). Do not change them.
 
 ## Auth and authorization (Phase 1)
@@ -62,9 +63,19 @@ Web-only checks: `pnpm --filter @hirerly/web typecheck`.
 - Public pages `/jobs` and `/jobs/[id]` are server components; uncached data sits inside `<Suspense>` (Cache Components). Dashboard pages are client components; dynamic dashboard routes read params with `useParams()` inside a Suspense boundary.
 - The uvicorn auto-reload can miss new files on OneDrive: restart `pnpm dev:api` after adding modules.
 
+## AI (Phase 3)
+
+- Providers: `app/providers/llm.py` (OpenAI-compatible + FakeLLM) and `app/providers/embeddings.py` (local fastembed + fake). Every LLM call goes through `ai_budget.call_llm` (usage + cost logging).
+- Pure logic lives in `app/services/interview_engine.py` and `app/services/matching.py`; DB orchestration in `app/services/interviews.py`. Prompts treat resumes/answers as untrusted and never include name, college or contact details.
+- Background jobs: `app/services/queue.py` (enqueue) and `app/workers/runner.py` (worker, sweep). Tests drive it with `run_jobs()` from `tests/conftest.py`.
+- Tests use `LLM_PROVIDER=fake` and `EMBEDDINGS_PROVIDER=fake`; script responses via the `fake_llm` fixture (`fake_llm.script[purpose] = [...]`).
+- Embedding size is fixed at 384 (`EMBEDDING_DIM`); changing the model needs a migration.
+- Phase 5 hook: `# Phase 5:` in `interviews._finish` (deduct a screening credit on completion only).
+
 ## Status
 
 - Phase 0 (setup): done.
 - Phase 1 (auth and profiles): done.
 - Phase 2 (jobs and applications): done.
-- Next: Phase 3 (AI: resume parsing, embeddings, matching, interviews). Needs ANTHROPIC_API_KEY and an embeddings decision.
+- Phase 3 (AI): done, on Groq free tier + local embeddings.
+- Next: Phase 4 (notifications/email). Needs RESEND_API_KEY and a verified domain.

@@ -4,7 +4,7 @@ A hiring marketplace for India that connects college students with companies hir
 
 The full spec is in [ARCHITECTURE.md](ARCHITECTURE.md). Approved changes to it are listed in its Section 15.
 
-**Status:** Phase 2 (jobs and applications) is complete.
+**Status:** Phase 3 (AI screening) is complete. AI runs on free services (Groq free tier + a local embeddings model).
 
 ## What works so far
 
@@ -17,6 +17,26 @@ The full spec is in [ARCHITECTURE.md](ARCHITECTURE.md). Approved changes to it a
 - **Public job board:** `/jobs` with search and filters (role/skill/company text, city, type, work mode, experience, skills) and pagination; `/jobs/{id}` detail pages are server-rendered with page titles and Google JobPosting structured data.
 - **Applying:** students with a profile and resume apply in one click (once per job) and track status at `/student/applications`; they can withdraw.
 - **Applicants (companies):** `/company/jobs/{id}/applicants` lists applicants (best match first once Phase 3 adds scores), with skills, projects, links and a 5-minute resume link. Shortlist, reject, mark contacted. **Email and phone appear only after shortlisting.**
+
+## AI screening (Phase 3)
+
+- **Resume reading:** on upload, the API extracts the PDF text and computes an embedding locally; a background job asks the LLM for structured data (skills, education, projects). Found skills are offered to the student as suggestions.
+- **Matching (no LLM):** score 0-100 = 40% skills (with synonyms) + 30% resume/job similarity (embeddings) + 15% experience/graduation fit + 15% location fit. The breakdown is stored with the application.
+- **Interview:** applicants at or above the job's threshold get an invitation (valid 7 days). One attempt, 30 minutes, 3-10 text questions (one intro, technical ones of increasing difficulty, one scenario), max 1,500 characters per answer, at most one follow-up per question and 3 in total. Progress survives refreshes.
+- **Scoring:** after the interview, a background job scores the anonymised transcript (name, college and contacts removed) on 4 dimensions with quoted evidence. Invalid output is retried once, then marked for manual review. Companies see the scorecard with a clear "AI recommends, you decide" notice.
+- **Integrity signals:** paste events, tab switches, implausibly fast long answers and near-duplicate answers across candidates are shown as signals, never used to reject.
+- **Cost and limits:** every LLM call is logged in `ai_usage` with tokens and estimated cost. New interviews pause for the day after `MAX_INTERVIEWS_PER_DAY` (default 50) or `DAILY_AI_SPEND_CAP_INR`; the admin sees today's usage on `/admin`.
+
+Try it from the terminal (no database or website needed):
+
+```bash
+cd apps/api
+uv run python -m app.cli.mock_interview --auto          # real LLM from .env, canned answers
+uv run python -m app.cli.mock_interview                 # you type the answers
+uv run python -m app.cli.mock_interview --fake --auto   # fully offline
+```
+
+Free-tier limits (Groq, observed Dec 2026): about 100 requests per day per model and 8,000 tokens per minute. Each interview uses about 2 calls; each resume 1. Background jobs retry automatically when rate-limited.
 
 ## Project layout
 
@@ -88,6 +108,7 @@ pnpm --filter @hirerly/web typecheck       # TypeScript
 pnpm build:web                             # Production build of the website
 ```
 
+- AI tests use a scripted fake LLM and hashed fake embeddings (no network): `tests/test_ai_units.py` (matching, turn rules, validation, redaction, integrity), `tests/test_interviews.py` (invites, limits, the whole interview, scoring, access), `tests/test_resume_ai.py`.
 - `tests/test_jobs.py` and `tests/test_applications.py` cover job ownership (other companies get 404), visibility rules, search filters, the application state machine and contact-detail hiding.
 - API tests use a separate `hirerly_test` database that they create and migrate themselves. For safety they only run against a Postgres on `localhost`, never Supabase. Database tests are skipped if Docker isn't running.
 - Supabase Auth and Storage are replaced by fakes in tests, and tokens are signed with a throwaway key.
@@ -116,6 +137,11 @@ To do now (Supabase dashboard):
 - [ ] **Authentication → URL Configuration:** set **Site URL** to `http://localhost:3000` and add `http://localhost:3000/auth/callback` under **Redirect URLs**. Add your real domain here in Phase 6.
 - [ ] **Sign up on the website with your `ADMIN_EMAIL` first**, so nobody else can claim it.
 - [ ] Supabase's built-in email sender is for testing only: it delivers only to members of your Supabase team and only a few emails per hour. To test signups with other email addresses before Phase 4, temporarily switch off **Authentication → Sign In / Providers → Email → Confirm email**, and switch it back on before launch. Phase 4 connects a real email sender.
+
+AI (free tier):
+- [x] Groq API key in `.env` (`LLM_PROVIDER=groq`, `LLM_API_KEY`)
+- [ ] Before launch with real students: confirm Groq's data-retention settings (console > Data Controls) or move to a paid provider with a no-training agreement.
+- [ ] The first API start downloads the embeddings model (~130 MB) to the local cache; the host needs outbound internet once.
 
 Later:
 - [ ] Decide the platform name (currently "Hirerly"), logo and colours, support email, company legal name and pricing (before Phase 6)

@@ -112,6 +112,24 @@ function ApplicationRow({ a, onChanged }: { a: StudentApplication; onChanged: ()
           {formatDate(a.applied_at)}
         </CardDescription>
       </CardHeader>
+      {a.interview_id &&
+        (a.interview_status === "invited" || a.interview_status === "in_progress") && (
+          <CardContent>
+            <div className="grid gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+              <p>
+                {a.interview_status === "invited"
+                  ? "You are invited to a short AI text interview for this job."
+                  : "Your AI interview is in progress."}
+              </p>
+              <Link
+                href={`/student/interview/${a.interview_id}`}
+                className={buttonVariants({ size: "sm" }) + " justify-self-start"}
+              >
+                {a.interview_status === "invited" ? "Take AI interview" : "Continue interview"}
+              </Link>
+            </div>
+          </CardContent>
+        )}
       {(WITHDRAWABLE.has(a.status) || error) && (
         <CardContent className="grid gap-2">
           {WITHDRAWABLE.has(a.status) && (

@@ -16,7 +16,8 @@ _ENV_FILES = (_API_DIR.parent.parent / ".env", _API_DIR / ".env")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=_ENV_FILES, extra="ignore")
+    # Empty values in .env (e.g. "MAX_INTERVIEWS_PER_DAY=") mean "use the default".
+    model_config = SettingsConfigDict(env_file=_ENV_FILES, extra="ignore", env_ignore_empty=True)
 
     app_env: Literal["local", "test", "staging", "production"] = "local"
     log_level: str = "INFO"
@@ -43,6 +44,34 @@ class Settings(BaseSettings):
     billing_enabled: bool = False
     # Jobs expire this many days after publishing unless the company sets a date.
     job_default_duration_days: int = 30
+
+    # ---- AI (Phase 3) ----
+    # "groq" (free tier, OpenAI-compatible API), "openai_compatible" (any such API via
+    # LLM_BASE_URL), or "fake" (scripted answers for tests and offline development).
+    llm_provider: Literal["groq", "openai_compatible", "fake", ""] = ""
+    llm_api_key: str = ""
+    llm_base_url: str = ""
+    # Each purpose uses its own model (and so its own free-tier daily quota).
+    llm_interview_model: str = "openai/gpt-oss-20b"
+    llm_scoring_model: str = "openai/gpt-oss-120b"
+    llm_resume_model: str = "qwen/qwen3.8-27b"
+    # Prices in INR per million tokens, for cost logging and the spend cap. 0 on free tiers.
+    llm_input_price_inr_per_mtok: float = 0.0
+    llm_output_price_inr_per_mtok: float = 0.0
+
+    # "local" = open-source model running inside the API (free, private); "fake" for tests.
+    embeddings_provider: Literal["local", "fake"] = "local"
+    embeddings_model: str = "BAAI/bge-small-en-v1.5"
+
+    # Limits. 0 = no money cap. New interviews cannot start once either limit is reached today.
+    daily_ai_spend_cap_inr: float = 0.0
+    max_interviews_per_day: int = 50
+    interview_time_limit_minutes: int = 30
+    interview_invite_days: int = 7
+    # "heuristic" = rule-based vague-answer check (no AI call); "llm" = ask the model each time.
+    followup_mode: Literal["heuristic", "llm"] = "heuristic"
+    # Run the background-job worker inside the API process (free hosting has no worker service).
+    run_worker_in_api: bool = True
 
     # Resumes: private Supabase Storage bucket, PDF only.
     resume_bucket: str = "resumes"

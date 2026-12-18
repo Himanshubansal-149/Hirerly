@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
-import type { AdminCompany, CompanyStatus, Page } from "@/lib/types";
+import type { AdminCompany, AIUsage, CompanyStatus, Page } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { homeFor, useMe } from "@/lib/use-me";
 
@@ -62,6 +62,8 @@ export default function AdminPage() {
     <PageContainer>
       <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
       <p className="text-muted-foreground">Review company registrations.</p>
+
+      <AIUsageCard />
 
       <div className="mt-6 flex gap-2" role="tablist">
         {TABS.map((t) => (
@@ -247,6 +249,47 @@ function CompanyReviewCard({
           </div>
         )}
         {error && <ErrorBox message={error} />}
+      </CardContent>
+    </Card>
+  );
+}
+
+function AIUsageCard() {
+  const [usage, setUsage] = useState<AIUsage | null>(null);
+  useEffect(() => {
+    let active = true;
+    api<AIUsage>("/admin/ai-usage").then(
+      (u) => active && setUsage(u),
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (!usage) return null;
+  const calls =
+    Object.entries(usage.calls_today)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(", ") || "none";
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle>AI usage today</CardTitle>
+        <CardDescription>India time. New interviews pause when a limit is reached.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-1 text-sm">
+        <p>
+          Interviews started: {usage.interviews_started_today} / {usage.max_interviews_per_day}
+        </p>
+        <p>
+          Spend: ₹{usage.spend_today_inr}
+          {usage.daily_spend_cap_inr > 0 ? ` / ₹${usage.daily_spend_cap_inr}` : " (no money cap)"}
+        </p>
+        <p className="text-muted-foreground">AI calls: {calls}</p>
+        <p className="text-muted-foreground">
+          Last 30 days: {usage.interviews_completed_30d} interviews, average ₹
+          {usage.avg_cost_per_interview_inr_30d} each
+        </p>
       </CardContent>
     </Card>
   );

@@ -45,6 +45,8 @@ export interface StudentProfile {
   resume_filename: string | null;
   resume_uploaded_at: string | null;
   profile_completeness: number;
+  resume_parse_status: "pending" | "done" | "failed" | "no_text" | null;
+  resume_parsed: { skills?: string[] } | null;
 }
 
 export interface Company {
@@ -139,6 +141,8 @@ export interface StudentApplication {
   job_type: JobType;
   work_mode: WorkMode;
   location: string | null;
+  interview_id: string | null;
+  interview_status: InterviewStatus | null;
 }
 
 export interface Applicant {
@@ -149,6 +153,14 @@ export interface Applicant {
   applied_at: string;
   status_changed_at: string;
   contact_visible: boolean;
+  interview: {
+    id: string;
+    status: InterviewStatus;
+    scoring_status: "pending" | "done" | "needs_review" | null;
+    overall_score: number | null;
+    recommendation: Recommendation | null;
+    flag_count: number;
+  } | null;
   student: {
     full_name: string;
     college_name: string | null;
@@ -165,4 +177,61 @@ export interface Applicant {
     email: string | null;
     phone: string | null;
   };
+}
+
+export type InterviewStatus = "invited" | "in_progress" | "completed" | "expired" | "flagged";
+export type Recommendation = "strong_yes" | "yes" | "maybe" | "no";
+
+export interface InterviewState {
+  id: string;
+  status: InterviewStatus;
+  job_title: string;
+  company_name: string;
+  question_count: number;
+  current_question: { sequence: number; text: string; number: number; is_followup: boolean } | null;
+  invite_expires_at: string;
+  started_at: string | null;
+  deadline: string | null;
+  completed_at: string | null;
+  time_limit_minutes: number;
+  max_answer_chars: number;
+  consent_version: string;
+}
+
+export interface Dimension {
+  score: number;
+  evidence: string[];
+}
+
+export interface CompanyInterview {
+  interview_id: string;
+  application_id: string;
+  status: InterviewStatus;
+  scoring_status: "pending" | "done" | "needs_review" | null;
+  end_reason: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  disclaimer: string;
+  scorecard: {
+    overall_score: number;
+    recommendation: Recommendation;
+    dimension_scores: Record<string, Dimension>;
+    strengths: string[];
+    concerns: string[];
+    summary: string;
+    integrity_flags: { code: string; severity: string; detail: string }[];
+    rubric_version: string;
+  } | null;
+  transcript: { role: "interviewer" | "candidate"; content: string; is_followup: boolean }[];
+}
+
+export interface AIUsage {
+  interviews_started_today: number;
+  max_interviews_per_day: number;
+  spend_today_inr: string;
+  daily_spend_cap_inr: number;
+  calls_today: Record<string, number>;
+  tokens_today: Record<string, number>;
+  interviews_completed_30d: number;
+  avg_cost_per_interview_inr_30d: string;
 }

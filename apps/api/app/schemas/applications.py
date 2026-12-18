@@ -26,6 +26,8 @@ class StudentApplicationOut(BaseModel):
     job_type: str
     work_mode: str
     location: str | None
+    interview_id: uuid.UUID | None = None
+    interview_status: str | None = None
 
 
 class ApplicantStudent(BaseModel):
@@ -46,6 +48,15 @@ class ApplicantStudent(BaseModel):
     phone: str | None
 
 
+class ApplicantInterview(BaseModel):
+    id: uuid.UUID
+    status: str
+    scoring_status: str | None
+    overall_score: int | None
+    recommendation: str | None
+    flag_count: int
+
+
 class ApplicantOut(BaseModel):
     """A company's view of one applicant to one of its jobs."""
 
@@ -56,6 +67,7 @@ class ApplicantOut(BaseModel):
     applied_at: datetime
     status_changed_at: datetime
     contact_visible: bool
+    interview: ApplicantInterview | None = None
     student: ApplicantStudent
 
 

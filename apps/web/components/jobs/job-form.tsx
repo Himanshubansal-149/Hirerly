@@ -274,8 +274,8 @@ export function JobForm({ job, onSaved }: { job?: JobOwner; onSaved: (j: JobOwne
         <CardHeader>
           <CardTitle>Screening</CardTitle>
           <CardDescription>
-            Applicants who reach the match threshold take a short AI text interview. (AI screening
-            switches on in an upcoming release.)
+            Applicants whose match score reaches the threshold are invited to a short AI text
+            interview. You get a scorecard for each one.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">

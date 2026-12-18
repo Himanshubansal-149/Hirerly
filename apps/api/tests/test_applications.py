@@ -64,7 +64,7 @@ async def test_end_to_end_apply_flow(client, db, fake_storage):
     assert a["contact_visible"] is False
     assert a["student"]["email"] is None
     assert a["student"]["phone"] is None
-    assert a["match_score"] is None  # Phase 3
+    assert 0 <= a["match_score"] <= 100  # computed at apply time (Phase 3)
 
     # Count on the company job list.
     jobs = (await client.get("/api/v1/companies/me/jobs", headers=auth(HR))).json()

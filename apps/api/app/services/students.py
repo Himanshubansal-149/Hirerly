@@ -4,15 +4,20 @@ import re
 import uuid
 from datetime import UTC, datetime
 
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.models import StudentProfile, User
+from app.db.session import get_sessionmaker
+from app.providers.llm import LLMInvalidOutput, get_llm
 from app.providers.storage import StorageClient, StorageError
 from app.schemas.students import StudentProfileIn
-from app.services import audit
+from app.services import ai_budget, audit, queue, resume_parser
 from app.services.emails import is_academic_email
+from app.services.embedding_sync import refresh_profile_embedding
 from app.services.users import PROFILE_CONSENTS, claim_role, require_consents
 
 # Weights add up to 100.
@@ -84,6 +89,7 @@ async def upsert_profile(
     for key, value in values.items():
         setattr(profile, key, value)
     profile.profile_completeness = profile_completeness(profile)
+    await refresh_profile_embedding(profile)
     await session.commit()
     await session.refresh(profile)
     return profile
@@ -154,6 +160,15 @@ async def store_resume(
     profile.resume_filename = safe_filename(filename)
     profile.resume_uploaded_at = datetime.now(UTC)
     profile.profile_completeness = profile_completeness(profile)
+
+    # Phase 3: text + embedding now (local, fast); AI parsing in the background.
+    text = await run_in_threadpool(resume_parser.extract_text, data)
+    profile.resume_text = text or None
+    profile.resume_parsed = None
+    profile.resume_parse_status = "pending" if text else "no_text"
+    await refresh_profile_embedding(profile)
+    if text:
+        queue.enqueue(session, queue.JOB_PARSE_RESUME, {"profile_id": str(profile.id)})
     audit.record(
         session,
         actor_id=user.id,
@@ -172,3 +187,45 @@ async def store_resume(
             # The new resume is saved; a leftover old file is harmless and can be cleaned later.
             pass
     return profile
+
+
+# ---- Resume parsing (background job) --------------------------------------------------------
+
+
+async def parse_resume_job(payload: dict) -> None:
+    async with get_sessionmaker()() as session:
+        await parse_resume(session, uuid.UUID(payload["profile_id"]))
+
+
+async def parse_resume(session: AsyncSession, profile_id: uuid.UUID) -> None:
+    """One LLM call (retried once if the output is invalid). Rate limits propagate so the
+    worker retries later; the student's profile is never changed automatically."""
+    settings = get_settings()
+    profile = await session.get(StudentProfile, profile_id, with_for_update=True)
+    if profile is None or not profile.resume_text or profile.resume_parse_status != "pending":
+        return
+    system, user = resume_parser.build_prompt(profile.resume_text)
+    for _attempt in range(2):
+        try:
+            result, _cost = await ai_budget.call_llm(
+                session,
+                get_llm(),
+                settings,
+                purpose="resume_parse",
+                model=settings.llm_resume_model,
+                system=system,
+                user=user,
+                max_tokens=2500,
+                entity_type="student_profile",
+                entity_id=profile.id,
+            )
+            parsed = resume_parser.validate(result.data)
+        except (LLMInvalidOutput, ValueError):
+            continue
+        profile.resume_parsed = parsed.model_dump()
+        profile.resume_parse_status = "done"
+        await refresh_profile_embedding(profile)  # parsed skills sharpen the embedding
+        await session.commit()
+        return
+    profile.resume_parse_status = "failed"
+    await session.commit()

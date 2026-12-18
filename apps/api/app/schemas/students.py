@@ -98,6 +98,9 @@ class StudentProfileOut(ORMModel):
     resume_filename: str | None
     resume_uploaded_at: datetime | None
     profile_completeness: int
+    # Phase 3: AI reading of the resume. Shown as suggestions; the student decides what to keep.
+    resume_parse_status: str | None = None
+    resume_parsed: dict | None = None
 
 
 class SignedUrlOut(BaseModel):

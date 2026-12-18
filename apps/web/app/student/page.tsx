@@ -466,7 +466,14 @@ export default function StudentPage() {
         </Button>
       </form>
 
-      <ResumeCard profile={profile} onUploaded={(p) => setProfile(p)} />
+      <ResumeCard
+        profile={profile}
+        onUploaded={(p) => setProfile(p)}
+        currentSkills={list(form.skills)}
+        onAddSkills={(sk) =>
+          setForm((f) => ({ ...f, skills: [...list(f.skills), ...sk].join(", ") }))
+        }
+      />
     </PageContainer>
   );
 }
@@ -474,9 +481,13 @@ export default function StudentPage() {
 function ResumeCard({
   profile,
   onUploaded,
+  currentSkills,
+  onAddSkills,
 }: {
   profile: StudentProfile | null;
   onUploaded: (p: StudentProfile) => void;
+  currentSkills: string[];
+  onAddSkills: (skills: string[]) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -497,6 +508,20 @@ function ResumeCard({
       setBusy(false);
     }
   }
+
+  async function checkAgain() {
+    setError(null);
+    try {
+      onUploaded(await api<StudentProfile>("/students/me"));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  const have = new Set(currentSkills.map((x) => x.toLowerCase()));
+  const suggested = (profile?.resume_parsed?.skills ?? []).filter(
+    (x) => !have.has(x.toLowerCase()),
+  );
 
   async function view() {
     setError(null);
@@ -528,6 +553,49 @@ function ResumeCard({
                   View
                 </Button>
               </div>
+            )}
+            {profile.resume_parse_status === "pending" && (
+              <p className="text-sm text-muted-foreground">
+                Reading your resume… this can take a minute.{" "}
+                <button type="button" className="underline" onClick={checkAgain}>
+                  Check again
+                </button>
+              </p>
+            )}
+            {profile.resume_parse_status === "done" && suggested.length > 0 && (
+              <div className="grid gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                <p>Skills we found in your resume that are not in your profile yet:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {suggested.map((x) => (
+                    <Badge key={x} variant="outline">
+                      {x}
+                    </Badge>
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => onAddSkills(suggested)}
+                >
+                  Add to my skills
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Review them in the Skills field, then save your profile.
+                </p>
+              </div>
+            )}
+            {profile.resume_parse_status === "no_text" && (
+              <p className="text-sm text-muted-foreground">
+                We could not read text from this PDF (it may be a scanned image). Matching will use
+                your profile; if you can, upload a PDF exported from Word or Google Docs.
+              </p>
+            )}
+            {profile.resume_parse_status === "failed" && (
+              <p className="text-sm text-muted-foreground">
+                We could not read your resume automatically. Your profile skills are used instead.
+              </p>
             )}
             <label className="grid gap-1.5 text-sm">
               <span className="font-medium">

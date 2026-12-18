@@ -50,3 +50,17 @@ export function locationLabel(workMode: string, location: string | null): string
   if (workMode === "remote") return location ? `Remote (${location})` : "Remote";
   return [location, WORK_MODE_LABEL[workMode]].filter(Boolean).join(" · ");
 }
+
+export const RECOMMENDATION_LABEL: Record<string, string> = {
+  strong_yes: "Strong yes",
+  yes: "Yes",
+  maybe: "Maybe",
+  no: "No",
+};
+
+export const DIMENSION_LABEL: Record<string, string> = {
+  technical_knowledge: "Technical knowledge",
+  problem_solving: "Problem solving",
+  communication: "Communication",
+  relevance_to_role: "Relevance to role",
+};

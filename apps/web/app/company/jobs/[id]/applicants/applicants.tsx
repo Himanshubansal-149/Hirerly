@@ -8,8 +8,9 @@ import { ErrorBox, Loading, PageContainer } from "@/components/page-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScorecardPanel } from "@/components/company/scorecard-panel";
 import { api, errorMessage } from "@/lib/api";
-import { APPLICATION_STATUS_LABEL, formatDate } from "@/lib/jobs";
+import { APPLICATION_STATUS_LABEL, RECOMMENDATION_LABEL, formatDate } from "@/lib/jobs";
 import type { Applicant, JobOwner, Page } from "@/lib/types";
 
 const FILTERS = ["", "applied", "shortlisted", "contacted", "rejected", "withdrawn"] as const;
@@ -145,7 +146,9 @@ export function Applicants() {
 function ApplicantCard({ a, onChanged }: { a: Applicant; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showScorecard, setShowScorecard] = useState(false);
   const s = a.student;
+  const iv = a.interview;
 
   async function setStatus(to: string) {
     setBusy(true);
@@ -184,6 +187,16 @@ function ApplicantCard({ a, onChanged }: { a: Applicant; onChanged: () => void }
           {s.college_verified && <Badge>Verified student</Badge>}
           <Badge variant="secondary">{APPLICATION_STATUS_LABEL[a.status] ?? a.status}</Badge>
           {a.match_score != null && <Badge variant="outline">Match {a.match_score}</Badge>}
+          {iv?.overall_score != null && (
+            <Badge>
+              Interview {iv.overall_score} · {RECOMMENDATION_LABEL[iv.recommendation ?? ""]}
+            </Badge>
+          )}
+          {iv && iv.flag_count > 0 && (
+            <Badge variant="destructive">
+              {iv.flag_count} signal{iv.flag_count > 1 ? "s" : ""}
+            </Badge>
+          )}
         </CardTitle>
         <CardDescription>
           {[s.college_name, education].filter(Boolean).join(" · ")}
@@ -249,6 +262,32 @@ function ApplicantCard({ a, onChanged }: { a: Applicant; onChanged: () => void }
             </button>
           )}
         </div>
+        {iv && (
+          <div className="grid gap-2">
+            <p className="text-xs text-muted-foreground">
+              AI interview:{" "}
+              {iv.status === "invited"
+                ? "invited, not started yet"
+                : iv.status === "in_progress"
+                  ? "in progress"
+                  : iv.status === "expired"
+                    ? "invitation expired"
+                    : iv.scoring_status === "pending"
+                      ? "completed, scorecard being prepared"
+                      : "completed"}
+            </p>
+            {(iv.status === "completed" || iv.status === "flagged") && (
+              <button
+                type="button"
+                className="justify-self-start text-sm underline"
+                onClick={() => setShowScorecard((v) => !v)}
+              >
+                {showScorecard ? "Hide AI scorecard" : "View AI scorecard"}
+              </button>
+            )}
+            {showScorecard && <ScorecardPanel interviewId={iv.id} />}
+          </div>
+        )}
         {a.contact_visible ? (
           <p className="rounded-lg bg-muted p-2">
             <span className="font-medium">Contact: </span>

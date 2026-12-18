@@ -16,6 +16,7 @@ from app.core.errors import AppError
 from app.db.models import Application, Company, Job, User
 from app.schemas.jobs import JobIn
 from app.services import audit
+from app.services.embedding_sync import refresh_job_embedding
 
 EDITABLE_STATUSES = {"draft", "active", "paused"}
 
@@ -122,6 +123,7 @@ def _apply(job: Job, data: JobIn) -> None:
 async def create_job(session: AsyncSession, company_id: uuid.UUID, actor: User, data: JobIn) -> Job:
     job = Job(company_id=company_id, status="draft")
     _apply(job, data)
+    await refresh_job_embedding(job)
     session.add(job)
     await session.flush()
     audit.record(
@@ -141,6 +143,7 @@ async def update_job(
     if job.status == "active" and data.expires_at is not None and data.expires_at <= _now():
         raise AppError(409, "invalid_expiry", "The expiry date must be in the future.")
     _apply(job, data)
+    await refresh_job_embedding(job)
     audit.record(
         session, actor_id=actor.id, action="job.updated", entity_type="job", entity_id=job.id
     )
